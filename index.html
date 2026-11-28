@@ -1,2 +1,702 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مجابيد ١</title><style> *{box-sizing:border-box}body{margin:0;background:#081b14;color:#f3d58c;font:17px Arial;text-align:center}button,select{font:inherit;padding:10px;border:1px solid #c6a45b;border-radius:9px;background:#173d2b;color:#ffe2a0;cursor:pointer}button:disabled{opacity:.4}section{margin:12px auto;padding:15px;max-width:1050px;border:1px solid #98743a;border-radius:18px;background:#123c29}.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}.card{width:64px;height:90px;background:#fff;color:#111;border:2px solid #ddd;border-radius:7px;position:relative;padding:3px;display:inline-flex;align-items:center;justify-content:center;font-size:30px;vertical-align:middle}.card.red{color:#b51c32}.card small{position:absolute;top:3px;left:4px;font-size:14px}.card img{width:100%;height:100%;position:absolute;inset:0;border-radius:5px}.chosen{outline:3px solid gold;transform:translateY(-5px)}.players{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}.player{min-width:105px;padding:8px;border:2px solid;border-radius:12px}.active{background:#38583a;box-shadow:0 0 10px gold}.redteam{color:#ff8c91}.blueteam{color:#8bc5ff}#log{max-height:110px;overflow:auto;font-size:14px}#table{background:radial-gradient(#24633e,#103523)}.hidden{display:none}h1{margin:15px}p{margin:8px} #status{position:sticky;top:0;z-index:5;background:#10251c;border:2px solid #dfbd72;border-radius:12px;padding:12px;font-size:22px;font-weight:bold}#players{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.player{min-width:0}.active{outline:3px solid gold}.turnlabel{display:block;color:#ffe18a;font-weight:bold}.claimbtn{background:#a91f2d;color:white;font-size:25px;font-weight:bold;padding:12px 28px;margin:8px}.card:disabled{opacity:1}#challenge:not(:empty){border:1px solid #c6a45b;border-radius:12px;padding:8px} @media(max-width:600px){#players{grid-template-columns:repeat(2,minmax(0,1fr))}.card{width:49px;height:70px}} #game{max-width:1100px}#players{display:contents}#arena{display:grid;grid-template-columns: minmax(85px,1fr) minmax(0,4fr) minmax(85px,1fr);grid-template-rows:auto auto auto;gap:10px;align-items:center;border:3px solid #b38b42;border-radius:60px;padding:14px;background:radial-gradient(#24633e,#103523)}#table{grid-column:2;grid-row:2;margin:0;min-width:0;padding:8px}.player{background:#102b20;font-size:14px}.player.active{background:#38583a}.player[data-seat="0"]{grid-column:2;grid-row:3}.player[data-seat="1"]{grid-column:1;grid-row:2}.player[data-seat="2"]{grid-column:2;grid-row:1}.player[data-seat="3"]{grid-column:3;grid-row:2}#arena.many{grid-template-columns:repeat(6,minmax(0,1fr));border-radius:35px}#arena.many #table{grid-column:2/6;grid-row:2}#arena.many .player{grid-column:var(--col);grid-row:var(--row)}#arena.many .player[data-seat="0"]{grid-column:3/5;grid-row:3}.claimbtn{display:block;margin:10px auto;min-width:180px}#hand .card{width:72px;height:100px}@media(max-width:600px){#arena{padding:5px;gap:4px;border-radius:20px}.player{font-size:11px;padding:3px}#arena.many{grid-template-columns:repeat(6,minmax(0,1fr))}#hand .card{width:48px;height:68px}#table .card{width:35px;height:50px}} </style><h1>♠ مجابيد ١ ♣</h1><section id="setup"><h2>اللعب مع الكمبيوتر</h2><label>عدد الأوراق <select id="size"><option>200</option><option>500</option><option>800</option></select></label> <label>اللاعبون <select id="count"><option>4</option><option>6</option><option>8</option></select></label><p><button onclick="start()">ابدأ المباراة</button></p><p>نسخة اختبار محلية • أنت والفريقان بالتناوب</p></section><section id="game" class="hidden"><div id="status"></div><div id="arena"><div id="players" class="players"></div><section id="table"><div id="stock"></div><h3>الميدان</h3><div id="field" class="cards"></div></section></div><div id="challenge"></div><h3>أوراقك</h3><div id="hand" class="cards"></div><p><button id="discard" onclick="discard()">رمي الورقة المختارة</button> <button onclick="reset()">العودة للقائمة</button></p><div id="log"></div></section><script>
-const $=id=>document.getElementById(id), ranks=['2','3','4','5','6','7','8','9','10','J','Q','K','A'], suits=['S','H','D','C'];let stock=[],field=[],p=[],turn=0,sel=-1,contest=null,deadline=0,base=6,clock=null,bot=null,ended=false,logs=[];const shuffle=a=>{for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};const joker=c=>c.r==='X';const match=(a,b)=>joker(a)||a.r===b.r;function card(c,click='',chosen=false){if(!c)return '—';let sym={S:'♠',H:'♥',D:'♦',C:'♣',X:'★'}[c.s],code=c.r==='10'?'0':c.r;let url=joker(c)?'https://deckofcardsapi.com/static/img/X1.png':`https://deckofcardsapi.com/static/img/${code}${c.s}.png`;return `<button class="card ${['H','D'].includes(c.s)?'red':''} ${chosen?'chosen':''}" ${click?'onclick="'+click+'"':'disabled'}><small>${c.r==='X'?'JOKER':c.r}</small>${sym}<img src="${url}" alt="" onerror="this.remove()"></button>`}function note(t){logs.unshift(t);logs=logs.slice(0,30)}function start(){if(window.speechSynthesis)window.speechSynthesis.getVoices();clearInterval(clock);clearTimeout(bot);let n=+$('size').value,k=+$('count').value,j={200:36,500:50,800:80}[n];base={200:6,500:7,800:8}[n];stock=[];for(let i=0;i<n-j;i++)stock.push({r:ranks[i%13],s:suits[Math.floor(i/13)%4]});for(let i=0;i<j;i++)stock.push({r:'X',s:'X'});shuffle(stock);p=Array.from({length:k},(_,i)=>({name:i?'كمبيوتر '+i:'أنت',hand:[],pile:[]}));let tied=p.map((_,i)=>i);while(tied.length>1){let draws=tied.map(i=>({i,v:Math.floor(Math.random()*14)})),m=Math.min(...draws.map(x=>x.v));tied=draws.filter(x=>x.v===m).map(x=>x.i)}turn=tied[0];field=ranks.map(r=>stock.splice(stock.findIndex(c=>c.r===r),1)[0]);p.forEach((x,i)=>{for(let z=0;z<base-(i===turn?0:1);z++)x.hand.push(stock.pop())});logs=[];contest=null;ended=false;sel=-1;$('setup').classList.add('hidden');$('game').classList.remove('hidden');note('الموزع: '+p[turn].name);begin();clock=null}function refill(i){while(stock.length&&p[i].hand.length<base)p[i].hand.push(stock.pop())}function begin(){clearTimeout(bot);if(!stock.length&&p.every(x=>!x.hand.length)){finish();return}if(!p[turn].hand.length&&!stock.length){turn=(turn+1)%p.length;begin();return}refill(turn);sel=-1;render();if(turn!==0)bot=setTimeout(()=>auto(turn),300)}function targets(i){return [...field.map((c,k)=>({c,k,t:-1})),...p.flatMap((x,k)=>k%2!==i%2&&x.pile.length?[{c:x.pile.at(-1),k:0,t:k}]:[])]}function auto(i){if(ended||contest||turn!==i)return;let h=p[i].hand,ts=targets(i),a=h.findIndex(c=>!joker(c)&&ts.some(t=>match(c,t.c)));if(a<0)a=h.findIndex(c=>!joker(c));if(a<0)a=0;let t=ts.find(t=>match(h[a],t.c)&&(i!==0||joker(h[a])||t.t<0));if(t)claim(i,a,t.t,t.k);else if(!joker(h[a]))throwCard(i,a);else{note("لا توجد ورقة متاحة للجبد");turn=(turn+1)%p.length;begin()}}function choose(i){if(contest){if(eligible(0).some(x=>x.k===i))respond(0,i);return}if(turn===0){sel=i;render()}}function take(t,k){if(turn===0&&!contest&&sel>=0){let c=p[0].hand[sel],target=t<0?field[k]:p[t]?.pile.at(-1);if(!target||!match(c,target)||t>=0&&t%2===0){note("اختر ورقة مطابقة أو جوكر ومن الميدان أو الخصم");render();return}claim(0,sel,t,k)}}function discard(){if(turn!==0||contest||sel<0)return;let c=p[0].hand[sel];if(joker(c))return;let k=field.findIndex(x=>x.r===c.r);if(k>=0)claim(0,sel,-1,k);else throwCard(0,sel)}function throwCard(i,a){field.push(p[i].hand.splice(a,1)[0]);note(p[i].name+' رمى ورقة');turn=(i+1)%p.length;begin()}function claim(i,a,t,k){let c=p[i].hand[a],target=t<0?field[k]:p[t]?.pile.at(-1);if(!c||!target||!match(c,target)||t>=0&&t%2===i%2)return;clearTimeout(bot);let played=p[i].hand.splice(a,1)[0];sel=-1;contest={t,k,target,w:i,used:[played],j:joker(played)?1:0,counts:{[i]:1},passed:new Set(),lastJ:joker(played)};note(p[i].name+' طلب جبد '+target.r);render();scheduleChallenge()}function eligible(i){if(!contest||i%2===contest.w%2||contest.passed.has(i))return [];return p[i].hand.map((c,k)=>({c,k})).filter(x=>joker(x.c)||(!contest.lastJ&&x.c.r===contest.target.r))}function respond(i,k){if(!eligible(i).some(x=>x.k===k))return;clearTimeout(bot);let c=p[i].hand.splice(k,1)[0];contest.used.push(c);contest.j+=joker(c)?1:0;contest.lastJ=joker(c);contest.counts[i]=(contest.counts[i]||0)+1;contest.w=i;contest.passed.clear();note(p[i].name+' : لا، عندي!');if('speechSynthesis'in window){let u=new SpeechSynthesisUtterance('لا، عندي');u.lang='ar-SA';u.rate=1.15;u.pitch=1.08;u.volume=1;const voices=speechSynthesis.getVoices();const voice=voices.find(v=>v.lang==='ar-SA')||voices.find(v=>v.lang.startsWith('ar'));if(voice)u.voice=voice;speechSynthesis.cancel();speechSynthesis.speak(u)}render();scheduleChallenge()}function scheduleChallenge(){clearTimeout(bot);if(!contest)return;if(eligible(0).length)return;let i=p.findIndex((_,i)=>i>0&&eligible(i).length);if(i>0)bot=setTimeout(()=>{if(!contest)return;let a=eligible(i);if(a.length){if(Math.random()<.75)respond(i,a[0].k);else{contest.passed.add(i);scheduleChallenge();render()}}},350);else bot=setTimeout(()=>{if(contest&&!eligible(0).length&&!p.some((_,k)=>k>0&&eligible(k).length))resolve()},180)}function objectNow(){if(!contest||!eligible(0).length)return;let a=eligible(0);if(a.length===1){respond(0,a[0].k);return}$("replyCards").hidden=false;$("replyHint").textContent="اختر ورقة الرد الآن";}function pass(){if(contest){contest.passed.add(0);render();scheduleChallenge()}}function resolve(){if(!contest)return;clearTimeout(bot);let q=contest,c=q.t<0?field.splice(q.k,1)[0]:p[q.t].pile.pop();if(q.j>=6)c.kadda=true;p[q.w].pile.push(...q.used,c);note(p[q.w].name+' فاز بالجبد'+(c.kadda?' — كَدّة ♥':''));turn=q.w;contest=null;begin()}function statusText(){return contest?"الجبد: "+p[contest.w].name+" — "+(eligible(0).length?"يمكنك الاعتراض":"انتظار الاعتراض"):"الدور الآن: "+p[turn].name}function tick(){tickDisplay()}function render(){if(ended)return;$('arena').className=p.length>4?'many':'';let seats=p.length===6?[[3,3],[1,2],[2,1],[5,1],[6,2],[5,3]]:[[3,3],[1,3],[1,2],[1,1],[3,1],[6,1],[6,2],[6,3]];$('players').innerHTML=p.map((x,i)=>`<div data-seat="${i}" style="--col:${seats[i]?.[0]||1};--row:${seats[i]?.[1]||1}" class="player ${i%2?'blueteam':'redteam'} ${i===(contest?contest.w:turn)?'active':''}">${x.pile.some(c=>c.kadda)?'❤️ كَدّة<br>':''}${x.name}${i===(contest?contest.w:turn)?'<span class="turnlabel">'+(contest?'صاحب الجبد':'عليه الدور الآن')+'</span>':''}<br>${card(x.pile.at(-1),`take(${i},0)`)}<br>مأكولة ${x.pile.length} | يد ${x.hand.length}</div>`).join('');$('field').innerHTML=field.map((c,k)=>card(c,`take(-1,${k})`)).join('');$('stock').textContent='المخزون: '+stock.length;$('hand').innerHTML=p[0].hand.map((c,i)=>card(c,`choose(${i})`,sel===i)).join('');$('discard').disabled=turn!==0||!!contest||sel<0;$('challenge').innerHTML=contest?`<p>الجبد: ${p[contest.w].name} — الجواكر ${contest.j}</p>${card(contest.target)}${eligible(0).length?'<button class="claimbtn" onclick="objectNow()">🔊 لا، عندي!</button>':'<p>لا توجد ورقة صالحة للاعتراض</p>'}<div id="replyCards" hidden>${eligible(0).map(x=>card(x.c,`respond(0,${x.k})`)).join('')}</div><button onclick="pass()">عدم الاعتراض</button><p id="replyHint">${eligible(0).length?'اضغط لا، عندي للاعتراض':''}</p>`:'';$('log').textContent=logs.join(' • ');tickDisplay()}function tickDisplay(){$('status').textContent=statusText()}function finish(){ended=true;clearInterval(clock);let a=[0,0],j=[0,0];p.forEach((x,i)=>x.pile.forEach(c=>{if(joker(c))j[i%2]++;else if(['10','J','Q','K','A'].includes(c.r))a[i%2]++}));let f=a.map((v,i)=>v-Math.max(0,j[1-i]-j[i])*5);$('challenge').textContent=`النتيجة: الأحمر ${f[0]} — الأزرق ${f[1]} | ${f[0]===f[1]?'تعادل':f[0]>f[1]?'فوز الأحمر':'فوز الأزرق'} | الجواكر ${j.join(' / ')}`;try{let h=JSON.parse(localStorage.getItem('majabeedHistory')||'[]');h.push({a,j,f,date:new Date().toISOString()});localStorage.setItem('majabeedHistory',JSON.stringify(h))}catch(e){}}function reset(){clearInterval(clock);clearTimeout(bot);ended=true;$('game').classList.add('hidden');$('setup').classList.remove('hidden')}
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مجابيد ١</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#081b13;color:#f3d58c;font:16px Arial;text-align:center}
+h1{font-size:36px;margin:15px}
+button,select{font:inherit;background:#17432e;color:#ffe4a0;border:1px solid #c6a45b;border-radius:10px;padding:12px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:hover:not(:disabled){background:#296747}
+section{max-width:1100px;margin:12px auto;padding:15px;border:1px solid #b89a58;border-radius:18px;background:#102e20}
+.hidden{display:none!important}
+.menu{display:grid;gap:12px;max-width:420px;margin:auto}
+.gold{background:#d3af62;color:#17251b;font-weight:bold}
+.red{color:#ff7777}
+.blue{color:#8bbcff}
+.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.card{position:relative;display:inline-block;width:57px;height:80px;padding:0;background:white;color:#111;border:2px solid white;border-radius:6px;vertical-align:middle;font-size:25px;overflow:hidden}
+.card img{position:absolute;inset:0;width:100%;height:100%;border-radius:4px}
+.card.selected{border:3px solid #ffcc45;transform:translateY(-7px);box-shadow:0 0 12px gold}
+.table{border:5px solid #bc9950;border-radius:70px;background:radial-gradient(#246943,#103c27);padding:15px;box-shadow:inset 0 0 35px #081b13}
+.players{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.player{border:2px solid #526d55;border-radius:14px;padding:7px;background:#102d20;min-width:0}
+.player.active{border-color:gold;box-shadow:0 0 14px gold}
+.player.redteam{border-bottom:4px solid #c74646}
+.player.blueteam{border-bottom:4px solid #477fce}
+.playername{font-weight:bold;margin:5px;font-size:14px}
+.heart{color:#ff4141;font-size:25px}
+#notice{min-height:55px;padding:10px;background:#081e15;border:1px solid #a8894c;border-radius:12px;font-size:19px}
+#contest{background:#3d191b;border:2px solid #c7a05c;border-radius:15px;padding:12px;margin:10px}
+#object{background:#b52135;color:white;font-size:24px;font-weight:bold}
+#pass{background:#444;color:white}
+#log{max-height:110px;overflow:auto;text-align:right;font-size:13px}
+.row{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px}
+small{display:block;margin:5px}
+@media(max-width:600px){
+.card{width:43px;height:61px}
+.players{grid-template-columns:repeat(4,1fr)}
+.player{padding:4px}
+.table{border-radius:30px;padding:7px}
+.playername{font-size:11px}
+button{padding:9px}
+}
+</style>
+</head>
+<body>
+<h1>♠ مجابيد ١ ♥</h1>
+<div id="home">
+<section class="menu">
+<button class="gold" onclick="show('setup')">اللعب مع الكمبيوتر</button>
+<button onclick="alert('متاح بعد ربط السيرفر')">العب مع الأصدقاء</button>
+<button onclick="alert('متاح بعد ربط السيرفر')">إنشاء غرفة</button>
+<button onclick="alert('متاح بعد ربط السيرفر')">العب أونلاين</button>
+<button onclick="show('rules')">قوانين مجابيد</button>
+<button onclick="historyPage()">سجل المباريات</button>
+<button onclick="show('settings')">الإعدادات</button>
+</section>
+</div>
+
+<section id="setup" class="hidden">
+<h2>إعداد المباراة</h2>
+<p>عدد الأوراق</p>
+<select id="deckSize" onchange="setupInfo()">
+<option>200</option>
+<option>500</option>
+<option>800</option>
+</select>
+<p>عدد اللاعبين</p>
+<select id="playerCount" onchange="setupInfo()">
+<option>4</option>
+<option>6</option>
+<option>8</option>
+</select>
+<p id="setupInfo"></p>
+<button class="gold" onclick="start()">ابدأ المباراة</button>
+<button onclick="show('home')">رجوع</button>
+</section>
+
+<section id="rules" class="hidden">
+<h2>قوانين مجابيد</h2>
+<p>فريق أحمر وفريق أزرق بالتناوب.</p>
+<p>الجبد من الميدان أو الورقة المكشوفة أمام الخصم بورقة مماثلة أو جوكر.</p>
+<p>يحق للخصم وزميله الاعتراض والمنافسة.</p>
+<p>الجوكر لا يرمى في الميدان.</p>
+<p>ستة جواكر أو أكثر في المنافسة تكون كَدّة.</p>
+<p>تحسب أوراق A و K و Q و J و 10.</p>
+<p>يخصم فرق الجواكر مضروبًا في خمسة من الفريق الأقل جواكر.</p>
+<p>نسخة الاختبار بدون عدادات انتظار.</p>
+<button onclick="show('home')">رجوع</button>
+</section>
+
+<section id="settings" class="hidden">
+<h2>الإعدادات</h2>
+<label><input type="checkbox" id="voice" checked onchange="saveSettings()"> صوت لا، عندي!</label>
+<br><br>
+<label><input type="checkbox" id="effects" checked onchange="saveSettings()"> أصوات اللعب</label>
+<p>المحادثات والميكروفون غير متاحة.</p>
+<button onclick="show('home')">رجوع</button>
+</section>
+
+<section id="history" class="hidden">
+<h2>سجل المباريات</h2>
+<div id="historyList"></div>
+<button onclick="show('home')">رجوع</button>
+</section>
+
+<section id="game" class="hidden">
+<div class="row">
+<button onclick="leave()">خروج</button>
+<span id="stockCount"></span>
+<span id="turnLabel"></span>
+</div>
+<div id="notice"></div>
+<div class="table">
+<div id="topPlayers" class="players"></div>
+<h3>الميدان</h3>
+<div id="field" class="cards"></div>
+<div id="bottomPlayers" class="players"></div>
+</div>
+<div id="contest" class="hidden">
+<h3 id="contestTitle"></h3>
+<div id="contestCard"></div>
+<p id="contestScore"></p>
+<button id="object" onclick="humanObject()">🔊 لا، عندي!</button>
+<button id="pass" onclick="humanPass()">عدم الاعتراض</button>
+</div>
+<h3>أوراقك</h3>
+<div id="hand" class="cards"></div>
+<p id="hint">اختر ورقة من يدك ثم الورقة المطلوبة.</p>
+<div class="row">
+<button id="discardButton" onclick="humanDiscard()">رمي الورقة</button>
+<button onclick="selected=null;render()">إلغاء الاختيار</button>
+</div>
+<h3>حركات المباراة</h3>
+<div id="log"></div>
+</section>
+
+<section id="result" class="hidden">
+<h2>🏆 نتيجة المباراة</h2>
+<div id="resultBody"></div>
+<button class="gold" onclick="show('setup')">مباراة جديدة</button>
+<button onclick="show('home')">الرئيسية</button>
+</section>
+
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id);
+const ranks=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const suits=['S','H','D','C'];
+const symbols={S:'♠',H:'♥',D:'♦',C:'♣'};
+const counted=['10','J','Q','K','A'];
+
+let players=[],stock=[],field=[];
+let turn=0,selected=null,contest=null;
+let running=false,serial=0,epoch=0;
+let total=200,handSize=6;
+let logs=[],busy=false;
+let audio=null;
+
+function show(id){
+ for(const x of ['home','setup','rules','settings','history','game','result'])
+  $(x).classList.toggle('hidden',x!==id);
+ if(id==='setup')setupInfo();
+}
+
+function setupInfo(){
+ const n=Number($('deckSize').value);
+ const p=Number($('playerCount').value);
+ const j=n===200?36:n===500?50:80;
+ $('setupInfo').textContent=
+ `${n} ورقة — ${j} جوكر — ${p/2} لاعبين لكل فريق`;
+}
+
+function shuffle(a){
+ for(let i=a.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [a[i],a[j]]=[a[j],a[i]];
+ }
+ return a;
+}
+
+function card(rank,suit){
+ return {id:++serial,rank,suit,kedda:false};
+}
+
+function joker(c){return c.rank==='JOKER'}
+function match(c,t){return joker(c)||c.rank===t.rank}
+function team(i){return i%2}
+function name(i){return players[i].name}
+function top(i){return players[i].pile.at(-1)}
+
+function buildDeck(n){
+ const j=n===200?36:n===500?50:80;
+ const ordinary=n-j;
+ const d=[];
+ for(let i=0;i<ordinary;i++){
+  const k=i%52;
+  d.push(card(ranks[k%13],suits[Math.floor(k/13)]));
+ }
+ for(let i=0;i<j;i++)d.push(card('JOKER',i%2?'R':'B'));
+ return shuffle(d);
+}
+
+function sound(type){
+ if(type==='voice'){
+  if(!$('voice').checked)return;
+  if('speechSynthesis' in window){
+   speechSynthesis.cancel();
+   const u=new SpeechSynthesisUtterance('لا، عندي!');
+   u.lang='ar-SA';
+   u.rate=1.15;
+   u.pitch=0.9;
+   speechSynthesis.speak(u);
+  }
+  return;
+ }
+ if(!$('effects').checked)return;
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  audio.resume();
+  const o=audio.createOscillator(),g=audio.createGain();
+  o.type='triangle';
+  o.frequency.value=type==='capture'?460:230;
+  g.gain.setValueAtTime(.07,audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.09);
+  o.connect(g);g.connect(audio.destination);
+  o.start();o.stop(audio.currentTime+.1);
+ }catch(e){}
+}
+
+function say(s){
+ $('notice').textContent=s;
+ logs.unshift(s);
+ logs=logs.slice(0,60);
+ $('log').replaceChildren(...logs.map(t=>{
+  const d=document.createElement('div');
+  d.textContent=t;return d;
+ }));
+}
+
+function start(){
+ epoch++;
+ running=true;
+ busy=false;
+ serial=0;
+ total=Number($('deckSize').value);
+ const n=Number($('playerCount').value);
+ handSize=total===200?6:total===500?7:8;
+ stock=buildDeck(total);
+ players=Array.from({length:n},(_,i)=>({
+  name:i===0?'أنت':'كمبيوتر '+i,
+  hand:[],pile:[]
+ }));
+ field=[];
+ selected=null;contest=null;logs=[];
+ for(const rank of ranks){
+  const k=stock.findIndex(c=>c.rank===rank);
+  field.push(stock.splice(k,1)[0]);
+ }
+
+ // اختيار الموزع بالسحب وإعادة السحب عند التعادل
+ let candidates=players.map((p,i)=>i);
+ while(candidates.length>1){
+  const drawn=candidates.map(i=>({
+   i,value:Math.floor(Math.random()*14)
+  }));
+  const min=Math.min(...drawn.map(x=>x.value));
+  candidates=drawn.filter(x=>x.value===min).map(x=>x.i);
+ }
+ turn=candidates[0];
+
+ for(let i=0;i<n;i++){
+  const count=i===turn?handSize:handSize-1;
+  players[i].hand.push(...stock.splice(0,count));
+ }
+ show('game');
+ sound('deal');
+ say('الموزع: '+name(turn));
+ render();
+ schedule();
+}
+
+function cardNode(c,action,active=false){
+ const b=document.createElement('button');
+ b.className='card'+(active?' selected':'');
+ b.textContent=joker(c)?'🃏':c.rank+(symbols[c.suit]||'');
+ b.style.color=['H','D','R'].includes(c.suit)?'#b21d32':'#111';
+ const img=document.createElement('img');
+ const code=joker(c)?(c.suit==='R'?'X1':'X2'):
+ (c.rank==='10'?'0':c.rank)+c.suit;
+ img.src='https://deckofcardsapi.com/static/img/'+code+'.png';
+ img.alt=b.textContent;
+ img.draggable=false;
+ img.onerror=()=>img.remove();
+ b.append(img);
+ if(action)b.onclick=action;
+ return b;
+}
+
+function playerNode(i){
+ const p=players[i],d=document.createElement('div');
+ d.className='player '+(team(i)?'blueteam':'redteam')+
+ (turn===i?' active':'');
+ const heart=document.createElement('div');
+ heart.className='heart';
+ heart.textContent=p.pile.some(c=>c.kedda)?'♥ كَدّة':'';
+ d.append(heart);
+ const label=document.createElement('div');
+ label.className='playername '+(team(i)?'blue':'red');
+ label.textContent=p.name+(turn===i?' ◀':'');
+ d.append(label);
+ if(top(i)){
+  d.append(cardNode(top(i),()=>humanTarget('pile',i)));
+ }else{
+  const empty=document.createElement('div');
+  empty.textContent='لا يوجد مأكول';
+  empty.style.fontSize='11px';
+  d.append(empty);
+ }
+ const s=document.createElement('small');
+ s.textContent='المأكول: '+p.pile.length+' | اليد: '+p.hand.length;
+ d.append(s);
+ return d;
+}
+
+function render(){
+ if(!running)return;
+ $('stockCount').textContent='المخزون: '+stock.length;
+ $('turnLabel').textContent='الدور: '+name(turn);
+ $('turnLabel').className=team(turn)?'blue':'red';
+
+ $('topPlayers').replaceChildren();
+ $('bottomPlayers').replaceChildren();
+ for(let i=1;i<players.length;i++){
+  const box=i<=Math.ceil((players.length-1)/2)?
+   $('topPlayers'):$('bottomPlayers');
+  box.append(playerNode(i));
+ }
+ $('bottomPlayers').append(playerNode(0));
+
+ $('field').replaceChildren(...field.map(c=>
+  cardNode(c,()=>humanTarget('field',c.id))
+ ));
+
+ $('hand').replaceChildren(...players[0].hand.map(c=>
+  cardNode(c,()=>{
+   if(contest){
+    if(contest.waiting===0&&canRespond(0,c)){
+     selected=c.id;render();
+    }
+   }else if(turn===0&&!busy){
+    selected=c.id;render();
+   }
+  },selected===c.id)
+ ));
+
+ $('discardButton').disabled=turn!==0||!!contest||busy;
+ $('contest').classList.toggle('hidden',!contest);
+
+ if(contest){
+  const q=contest;
+  $('contestTitle').textContent=
+   name(q.leader)+' ينافس على '+q.target.rank+
+   ' — '+q.sourceLabel;
+  $('contestCard').replaceChildren(cardNode(q.target));
+  $('contestScore').textContent=
+   'الأحمر: '+q.points[0]+' مطابقة / '+q.jokers[0]+
+   ' جوكر | الأزرق: '+q.points[1]+' مطابقة / '+q.jokers[1]+' جوكر';
+  $('object').disabled=q.waiting!==0;
+  $('pass').disabled=q.waiting!==0;
+  $('hint').textContent='اختر ورقة للرد ثم اضغط لا، عندي!';
+ }else{
+  $('hint').textContent=turn===0?
+   'اختر ورقة ثم اضغط على الميدان أو مأكول الخصم.':
+   'الكمبيوتر يلعب الآن';
+ }
+}
+
+function refill(i){
+ while(players[i].hand.length<handSize&&stock.length)
+  players[i].hand.push(stock.shift());
+}
+
+function takeHand(i,id){
+ const h=players[i].hand;
+ const k=h.findIndex(c=>c.id===id);
+ return k<0?null:h.splice(k,1)[0];
+}
+
+function targetCard(type,key){
+ return type==='field'?field.find(c=>c.id===key):top(key);
+}
+
+function humanTarget(type,key){
+ if(!running||turn!==0||contest||busy)return;
+ if(type==='pile'&&team(key)===team(0)){
+  say('اختر ورقة من الخصم');return;
+ }
+ const t=targetCard(type,key);
+ if(!t)return;
+ const c=players[0].hand.find(c=>c.id===selected);
+ if(!c){
+  say('اختر ورقة من يدك أولاً');return;
+ }
+ if(!match(c,t)){
+  say('تحتاج ورقة مطابقة أو جوكر');return;
+ }
+ beginContest(0,c,type,key);
+}
+
+function humanDiscard(){
+ if(turn!==0||contest||busy)return;
+ const c=players[0].hand.find(c=>c.id===selected);
+ if(!c){say('اختر الورقة أولاً');return}
+ if(joker(c)){say('ممنوع رمي الجوكر');return}
+ const t=field.find(x=>x.rank===c.rank);
+ if(t){beginContest(0,c,'field',t.id);return}
+ discard(0,c);
+}
+
+function discard(i,c){
+ field.push(takeHand(i,c.id));
+ selected=null;
+ sound('card');
+ say(name(i)+' رمى '+c.rank+' في الميدان');
+ refill(i);
+ nextTurn(i);
+}
+
+function nextTurn(i){
+ turn=(i+1)%players.length;
+ selected=null;
+ if(checkEnd())return;
+ render();schedule();
+}
+
+function beginContest(i,c,type,key){
+ const target=targetCard(type,key);
+ if(!target||!match(c,target))return;
+ const used=takeHand(i,c.id);
+ if(!used)return;
+ const sourceLabel=type==='field'?'الميدان':name(key);
+ contest={
+  type,key,target,sourceLabel,
+  leader:i,used:[used],
+  points:[0,0],jokers:[0,0],
+  waiting:null,passed:new Set()
+ };
+ addPoint(i,used);
+ selected=null;
+ say(name(i)+' يحاول جبد '+target.rank+' من '+sourceLabel);
+ render();
+ advanceContest();
+}
+
+function addPoint(i,c){
+ if(joker(c))contest.jokers[team(i)]++;
+ else contest.points[team(i)]++;
+}
+
+function strength(t){
+ return [contest.jokers[t],contest.points[t]];
+}
+
+function compare(a,b){
+ return a[0]!==b[0]?a[0]-b[0]:a[1]-b[1];
+}
+
+function canRespond(i,c){
+ if(!contest||!match(c,contest.target))return false;
+ const own=team(i),lead=team(contest.leader);
+ if(own===lead)return false;
+ return joker(c)||contest.jokers[lead]===0;
+}
+
+function options(i){
+ return players[i].hand.filter(c=>canRespond(i,c));
+}
+
+function response(i,c){
+ if(!contest||!canRespond(i,c))return;
+ const used=takeHand(i,c.id);
+ if(!used)return;
+ const q=contest;
+ q.used.push(used);
+ addPoint(i,used);
+ q.waiting=null;
+ q.passed.clear();
+ if(compare(strength(team(i)),strength(team(q.leader)))>=0)
+  q.leader=i;
+ selected=null;
+ sound('voice');
+ say(name(i)+' قال: لا، عندي! — '+used.rank);
+ render();
+ advanceContest();
+}
+
+function humanObject(){
+ if(!contest||contest.waiting!==0)return;
+ const available=options(0);
+ const c=available.find(x=>x.id===selected)||
+ available.find(x=>!joker(x))||available[0];
+ if(c)response(0,c);
+}
+
+function humanPass(){
+ if(!contest||contest.waiting!==0)return;
+ contest.passed.add(0);
+ contest.waiting=null;
+ selected=null;
+ advanceContest();
+}
+
+function advanceContest(){
+ if(!contest||!running)return;
+ const q=contest;
+ const order=players.map((_,i)=>(q.leader+1+i)%players.length);
+ const candidates=order.filter(i=>
+  !q.passed.has(i)&&options(i).length
+ );
+ if(!candidates.length){
+  finishContest();return;
+ }
+ const i=candidates[0];
+ q.waiting=i;
+ render();
+ if(i===0){
+  say(name(q.leader)+' ينافس على '+q.target.rank+
+   ' — تستطيع الاعتراض الآن');
+  return;
+ }
+ const token=epoch;
+ setTimeout(()=>{
+  if(token!==epoch||contest!==q||q.waiting!==i)return;
+  const available=options(i);
+  const c=available.find(x=>!joker(x))||available[0];
+  if(c)response(i,c);
+  else{
+   q.passed.add(i);q.waiting=null;
+   advanceContest();
+  }
+ },100);
+}
+
+function finishContest(){
+ if(!contest)return;
+ const q=contest,w=q.leader;
+ let captured;
+ if(q.type==='field'){
+  const k=field.findIndex(c=>c.id===q.key);
+  captured=field.splice(k,1)[0];
+ }else captured=players[q.key].pile.pop();
+
+ const all=[...q.used,captured].filter(Boolean);
+ const isKedda=q.jokers[0]+q.jokers[1]>=6;
+ if(isKedda&&captured)captured.kedda=true;
+
+ players[w].pile.push(...all);
+ contest=null;
+ turn=w;
+ selected=null;
+ refill(w);
+ sound('capture');
+ say(name(w)+' أكل '+q.target.rank+' من '+q.sourceLabel+
+  (isKedda?' — ♥ كَدّة!':''));
+ if(checkEnd())return;
+ render();schedule();
+}
+
+function botMove(){
+ if(!running||contest||turn===0)return;
+ const i=turn,h=players[i].hand;
+ if(!h.length){nextTurn(i);return}
+ const targets=[];
+ for(let j=0;j<players.length;j++){
+  if(team(j)!==team(i)&&top(j))
+   targets.push({type:'pile',key:j,c:top(j)});
+ }
+ for(const c of field)targets.push({type:'field',key:c.id,c});
+ targets.sort((a,b)=>
+  Number(b.c.kedda)-Number(a.c.kedda)||
+  Number(counted.includes(b.c.rank))-Number(counted.includes(a.c.rank))
+ );
+ for(const t of targets){
+  const c=h.find(x=>!joker(x)&&match(x,t.c));
+  if(c){beginContest(i,c,t.type,t.key);return}
+ }
+ const normal=h.find(c=>!joker(c));
+ const j=h.find(joker);
+ if(j&&targets.length&&(!normal||targets[0].c.kedda)){
+  const t=targets[0];beginContest(i,j,t.type,t.key);return;
+ }
+ if(normal){discard(i,normal);return}
+ if(j&&targets.length){
+  const t=targets[0];beginContest(i,j,t.type,t.key);return;
+ }
+ // حالة استثنائية: لا توجد أي ورقة متاحة للجبد
+ nextTurn(i);
+}
+
+function schedule(){
+ if(!running||contest)return;
+ if(checkEnd())return;
+ if(!players[turn].hand.length){
+  refill(turn);
+  if(!players[turn].hand.length){
+   turn=(turn+1)%players.length;
+   render();schedule();return;
+  }
+ }
+ render();
+ if(turn===0)return;
+ const token=epoch,i=turn;
+ setTimeout(()=>{
+  if(token===epoch&&running&&!contest&&turn===i)
+   botMove();
+ },120);
+}
+
+function checkEnd(){
+ if(!running||contest)return false;
+ if(stock.length||players.some(p=>p.hand.length))return false;
+ endGame();return true;
+}
+
+function endGame(){
+ running=false;epoch++;
+ const points=[0,0],jokers=[0,0];
+ players.forEach((p,i)=>{
+  for(const c of p.pile){
+   if(joker(c))jokers[team(i)]++;
+   else if(counted.includes(c.rank))points[team(i)]++;
+  }
+ });
+ const deduction=[
+  Math.max(0,jokers[1]-jokers[0])*5,
+  Math.max(0,jokers[0]-jokers[1])*5
+ ];
+ const scores=points.map((v,i)=>v-deduction[i]);
+ const result=scores[0]===scores[1]?'تعادل':
+ scores[0]>scores[1]?'فوز الفريق الأحمر':'فوز الفريق الأزرق';
+ $('resultBody').innerHTML=`
+ <h2>${result}</h2>
+ <p class="red">الأحمر: ${points[0]} ورقة — ${jokers[0]} جوكر</p>
+ <p>الخصم: ${deduction[0]}</p>
+ <h2 class="red">${scores[0]}</h2>
+ <p class="blue">الأزرق: ${points[1]} ورقة — ${jokers[1]} جوكر</p>
+ <p>الخصم: ${deduction[1]}</p>
+ <h2 class="blue">${scores[1]}</h2>`;
+ const h=readHistory();
+ h.unshift({date:new Date().toLocaleString('ar-SA'),
+ total,players:players.length,result,scores});
+ localStorage.setItem('majabeedHistory',JSON.stringify(h));
+ show('result');
+}
+
+function readHistory(){
+ try{return JSON.parse(localStorage.getItem('majabeedHistory')||'[]')}
+ catch(e){return []}
+}
+
+function historyPage(){
+ $('historyList').replaceChildren(...readHistory().map(h=>{
+  const d=document.createElement('section');
+  d.textContent=h.date+' | '+h.total+' ورقة | '+
+  h.players+' لاعبين | '+h.result+' | '+h.scores.join(' — ');
+  return d;
+ }));
+ if(!$('historyList').children.length)
+  $('historyList').textContent='لا توجد مباريات مكتملة';
+ show('history');
+}
+
+function saveSettings(){
+ localStorage.setItem('majabeedSettings',JSON.stringify({
+ voice:$('voice').checked,effects:$('effects').checked
+ }));
+}
+
+function leave(){
+ if(!confirm('هل تريد إنهاء المباراة؟'))return;
+ running=false;epoch++;contest=null;
+ if('speechSynthesis' in window)speechSynthesis.cancel();
+ show('home');
+}
+
+try{
+ const s=JSON.parse(localStorage.getItem('majabeedSettings')||'null');
+ if(s){
+  $('voice').checked=s.voice;
+  $('effects').checked=s.effects;
+ }
+}catch(e){}
+setupInfo();
+</script>
+</body>
+</html>
